@@ -376,7 +376,7 @@ aumbry delete MDUnpJpiAjMo --yes
 `aumbry-server` serves a Streamable HTTP MCP endpoint at **`/mcp`** (`POST`, `GET` SSE, `DELETE`), enabling MCP-capable agents to discover, search, read, validate, and publish text or remote-figure XML reports directly:
 
 - **Three caller identities (headers only — browser cookies are ignored):**
-  1. Unauthenticated (anonymous): public directories and their published items/revisions only.
+  1. Unauthenticated (anonymous): public directories and their published items/revisions only, by known ID (`list_dirs` needs `parent_id`; `list_items` and `search_items` need `dir_id`).
   2. `Authorization: Bearer ad_<...>` (directory read token): subtree authorized for that token without penetrating child passwords.
   3. `Authorization: Bearer <api_token>` with optional `X-Aumbry-Dir-Tokens: ad_...,ad_...`: public directories, token-authorized subtrees, plus the caller token's own drafts, protected items, and revisions (`created_by == digest`); **`push_item` requires an API token**.
 - **Available tools (`7`):** `server_info`, `list_dirs`, `list_items`, `search_items`, `get_item`, `validate_xml`, `push_item`.

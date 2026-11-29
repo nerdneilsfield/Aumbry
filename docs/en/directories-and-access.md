@@ -135,6 +135,18 @@ Behavior when viewing a multi-mounted item:
   {"error":"forbidden","message":"this item is not accessible"}
   ```
 
+## Share links (no password)
+
+A share link lets someone open one directory without a password and without seeing anything above it or beside it.
+
+1. Give the parent directory (or the top-level directory) a password. A public parent can be read by anyone who has its link, and the shared directory's breadcrumb leads to it.
+2. In `/admin`, select the directory to share, click **No-password share / feeds** (免密分享 / 订阅), enter a label such as the friend's name, and click **Generate token** (生成 Token).
+3. Click **Copy share link (no password)** (复制分享链接（免密码）) and send the link. It has the form `/d/<dir_id>?token=ad_...`. The token is shown only once.
+
+When the friend opens the link, the page exchanges the token for the visitor cookie (`POST /api/v1/dirs/{id}/unlock` with `{"token":"ad_..."}`) and removes the token from the address bar. The friend can then read the directory, its subdirectories that have no password of their own, and their items and images. The breadcrumb starts at the shared directory; the parent and sibling directories stay locked, and an item mounted elsewhere lists only the directories the friend can open.
+
+The share link uses the same directory read token as the feeds below, with the same scope. Revoking or rotating the token in `/admin` ends access on the friend's next request; changing directory passwords does not.
+
 ## Directory feeds, read tokens, and revision isolation
 
 - **RSS & Podcast feeds:** Every directory exposes `GET /feeds/{dir_id}/rss.xml` and `GET /feeds/{dir_id}/podcast.xml` (up to 50 visible items). Public directories allow anonymous access with enclosures pointing directly to `/api/v1/assets/{hash}`. Protected directories ignore browser admin/visitor cookies and require a directory-scoped read token (`?token=ad_...`) issued in `/admin`, respond with `Cache-Control: private, no-store`, and proxy audio enclosures via `/feeds/{dir_id}/assets/{hash}?token=...`.
@@ -148,6 +160,6 @@ The `/mcp` endpoint serves agents and automation clients exclusively: it **ignor
 
 | Caller credentials | Readable scope | `push_item` |
 | :--- | :--- | :--- |
-| **Unauthenticated (anonymous)** | Public directories and published items (plus B1-eligible public historical revisions); `list_dirs` marks locked child dirs `locked: true` with empty `description` | Denied (tool error `unauthorized`) |
+| **Unauthenticated (anonymous)** | Public directories and published items (plus B1-eligible public historical revisions), reached by a known ID only: `list_dirs` requires `parent_id`, and `list_items` / `search_items` require `dir_id` (otherwise tool error `forbidden`), so public directories cannot be enumerated; `list_dirs` marks locked child dirs `locked: true` with empty `description` | Denied (tool error `unauthorized`) |
 | **`Bearer ad_<...>`** | Only the A1-authorized subtree (`accessibleByDirToken`, stopping at any descendant with its own password) and its published items/visible revisions | Denied (tool error `forbidden`) |
 | **`Bearer <api_token>`** (+ optional `X-Aumbry-Dir-Tokens: ad_...,ad_...`) | Public directories + `X-Aumbry-Dir-Tokens` subtrees + **caller-owned items/revisions (`created_by == digest`)** including own drafts and own protected items; explicit `dir_id` intersects visibility strictly; **cannot read other tokens' drafts or ungranted protected items** | **Allowed** (rejects XML referencing local relative binary assets) |

@@ -148,7 +148,7 @@ func (s *Server) getItem(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	v := s.viewerFor(r, t)
+	v := s.viewerFor(r, tx, t)
 	mounts, err := itemMounts(ctx, tx, id)
 	if err != nil {
 		internalError(w, r, err)
@@ -304,7 +304,7 @@ func (s *Server) getItemContent(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	ok, err := canViewItemFrom(ctx, tx, t, s.viewerFor(r, t), id)
+	ok, err := canViewItemFrom(ctx, tx, t, s.viewerFor(r, tx, t), id)
 	if err != nil {
 		internalError(w, r, err)
 		return

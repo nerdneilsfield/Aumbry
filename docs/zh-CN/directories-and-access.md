@@ -135,6 +135,18 @@ Aumbry 以目录树组织所有访问权限，不提供公开全站首页索引�
   {"error":"forbidden","message":"this item is not accessible"}
   ```
 
+## 免密码分享链接
+
+分享链接让对方不输密码就能打开一个目录，同时看不到它的上级和同级目录。
+
+1. 给父目录（或顶层目录）设密码。父目录如果是公开的，任何拿到它链接的人都能读，被分享目录的面包屑也会指向它。
+2. 在 `/admin` 选中要分享的目录，点击 **免密分享 / 订阅**，填写备注（例如朋友的名字），点击 **生成 Token**。
+3. 点击 **复制分享链接（免密码）**，把链接发给对方。链接形如 `/d/<dir_id>?token=ad_...`，Token 明文只显示这一次。
+
+对方打开链接时，页面会把 Token 兑换成访客 Cookie（`POST /api/v1/dirs/{id}/unlock`，请求体 `{"token":"ad_..."}`），并从地址栏去掉 Token。之后对方能读这个目录、其中没有单独设密码的子目录，以及里面的条目和图片。面包屑从被分享的目录开始；父目录和同级目录保持锁定；挂载在多个目录的条目只列出对方能打开的目录。
+
+分享链接与下面的订阅源使用同一种目录只读 Token，读取范围相同。在 `/admin` 吊销或轮换 Token 后，对方的下一次请求即失效；修改目录密码不影响分享链接。
+
 ## 目录订阅源、只读 Token 与修订隐私边界
 
 - **RSS / Podcast 订阅源**：每个目录提供 `GET /feeds/{dir_id}/rss.xml` 与 `GET /feeds/{dir_id}/podcast.xml`（返回最多 50 条可见条目）。公开目录可匿名访问，enclosure 直指 `/api/v1/assets/{hash}`；受保护目录**不接受**浏览器管理员或访客 Cookie，必须携带经 `/admin` 为该目录签发的只读 Token（`?token=ad_...`），此时响应携带 `Cache-Control: private, no-store`，且音频 enclosure 经由 `/feeds/{dir_id}/assets/{hash}?token=...` 代理交付。
@@ -148,6 +160,6 @@ Aumbry 以目录树组织所有访问权限，不提供公开全站首页索引�
 
 | 调用凭据 | 可见目录与条目范围 | `push_item` 写入 |
 | :--- | :--- | :--- |
-| **无凭据（匿名）** | 仅公开目录及公开目录内已发布条目与符合 B1 的公开历史修订（`list_dirs` 对未解锁子目录标 `locked: true` 且清空描述） | 拒绝（工具错误 `unauthorized`） |
+| **无凭据（匿名）** | 仅公开目录及公开目录内已发布条目与符合 B1 的公开历史修订，且只能按已知 ID 访问：`list_dirs` 必须给 `parent_id`，`list_items` / `search_items` 必须给 `dir_id`（否则工具错误 `forbidden`），因此无法枚举公开目录；`list_dirs` 对未解锁子目录标 `locked: true` 且清空描述 | 拒绝（工具错误 `unauthorized`） |
 | **`Bearer ad_<...>`** | 仅限该目录 Token 按不穿透子锁规则（A1）授权的子树及其中已发布条目/可见历史修订 | 拒绝（工具错误 `forbidden`） |
 | **`Bearer <api_token>`**（可选 `X-Aumbry-Dir-Tokens: ad_...,ad_...`） | 公开目录 + `X-Aumbry-Dir-Tokens` 授权子树 + **自己创建（`created_by == digest`）** 的条目与修订（含草稿与自建加密条目）；传入 `dir_id` 时严格按授权集合求交；**不可读其他 Token 的草稿或未授权加密条目** | **唯一允许身份**（拒绝含本地相对路径资源的 XML） |

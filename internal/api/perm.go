@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/jmoiron/sqlx"
 
@@ -51,21 +52,64 @@ func loadTreeFrom(ctx context.Context, q sqlx.QueryerContext) (*dirTree, error) 
 type viewer struct {
 	admin    bool
 	unlocked map[string]bool // directories whose password the visitor supplied and is still valid
+	shares   []string        // directories of share-link tokens the visitor redeemed that are still valid
 }
+
+// shareCookiePrefix marks a share-link entry in the visitor cookie: "t:<token id>" -> fingerprint of the token hash.
+const shareCookiePrefix = "t:"
 
 // viewerFor builds the viewer from the request cookies. Unlocked entries only count while the
 // directory still has the password they were issued for.
-func (s *Server) viewerFor(r *http.Request, t *dirTree) viewer {
+func (s *Server) viewerFor(r *http.Request, q sqlx.QueryerContext, t *dirTree) viewer {
 	if s.auth.IsAdmin(r) {
 		return viewer{admin: true}
 	}
 	v := viewer{unlocked: map[string]bool{}}
+	shareFPs := map[string]string{}
 	for id, fp := range s.auth.Unlocked(r) {
+		if tokID, ok := strings.CutPrefix(id, shareCookiePrefix); ok {
+			shareFPs[tokID] = fp
+			continue
+		}
 		if d, ok := t.dirs[id]; ok && d.PasswordHash != "" && auth.Fingerprint(d.PasswordHash) == fp {
 			v.unlocked[id] = true
 		}
 	}
+	v.shares = validShares(r.Context(), q, shareFPs)
 	return v
+}
+
+// validShares returns the directories of the share-link tokens in fps (token id -> fingerprint of the
+// token hash) that still exist with the same hash, so revoking or rotating a token ends access at once.
+// A lookup error grants nothing. q must be the caller's transaction when it holds one: the database
+// has a single connection, so a second query outside it would wait forever.
+func validShares(ctx context.Context, q sqlx.QueryerContext, fps map[string]string) []string {
+	if len(fps) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(fps))
+	for id := range fps {
+		ids = append(ids, id)
+	}
+	query, args, err := sqlx.In(`SELECT id, directory_id, token_hash FROM directory_tokens WHERE id IN (?)`, ids)
+	if err != nil {
+		return nil
+	}
+	var rows []struct {
+		ID        string `db:"id"`
+		DirID     string `db:"directory_id"`
+		TokenHash string `db:"token_hash"`
+	}
+	if err := sqlx.SelectContext(ctx, q, &rows, query, args...); err != nil {
+		return nil
+	}
+	var dirs []string
+	for _, row := range rows {
+		if auth.Fingerprint(row.TokenHash) == fps[row.ID] {
+			dirs = append(dirs, row.DirID)
+		}
+	}
+	return dirs
 }
 
 // ancestors calls visit for id and then each parent up to the root, stopping when visit returns
@@ -103,10 +147,15 @@ func (t *dirTree) accessible(v viewer, id string) bool {
 		protected = protected || d.PasswordHash != ""
 		return true
 	})
-	if open {
+	if open || complete && !protected {
 		return true
 	}
-	return complete && !protected
+	for _, dir := range v.shares {
+		if t.accessibleByDirToken(dir, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // subtree returns id and all its descendants, stopping cleanly if a corrupt cycle exists.

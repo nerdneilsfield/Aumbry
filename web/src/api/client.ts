@@ -52,6 +52,8 @@ export const api = {
   version: () => http<ServerVersion>('/version'),
   dir: (id: string) => http<Directory>(`/dirs/${enc(id)}`),
   unlock: (id: string, password: string) => http(`/dirs/${enc(id)}/unlock`, { method: 'POST', body: { password } }),
+  /** Redeems a share link: a directory token becomes part of the visitor cookie, opening that subtree only. */
+  redeemShare: (id: string, token: string) => http(`/dirs/${enc(id)}/unlock`, { method: 'POST', body: { token } }),
   searchDir: (id: string, p: DirSearchParams, limit: number, offset: number) =>
     http<SearchPage>(`/dirs/${enc(id)}/search`, { query: { q: p.q, type: p.type || undefined, tag: p.tag || undefined, limit, offset } }),
   /** `fromDir` is the directory the reader came from; the server uses it to pick which mount the neighbors come from. */

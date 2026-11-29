@@ -636,10 +636,24 @@ func TestV2M2MCPServerSecurityAndTools(t *testing.T) {
 	t.Run("anonymous identity: public only, locked child hides desc, B1 enforced, push_item denied", func(t *testing.T) {
 		sess := mcpWithHeaders(nil)
 
-		// list_dirs hides locked child description.
-		dirsRes, rawDirs, isErr := callMCPJSON(t, sess, "list_dirs", map[string]any{})
+		// Unscoped listings are refused so public directories cannot be enumerated (v2.1 §3).
+		for _, call := range []struct {
+			tool string
+			args map[string]any
+		}{
+			{"list_dirs", map[string]any{}},
+			{"list_items", map[string]any{}},
+			{"search_items", map[string]any{"query": "uniqueomega"}},
+		} {
+			if _, msg, toolErr := callMCPJSON(t, sess, call.tool, call.args); !toolErr || !strings.Contains(msg, "forbidden") {
+				t.Fatalf("anon unscoped %s = err=%v msg=%q, want forbidden", call.tool, toolErr, msg)
+			}
+		}
+
+		// list_dirs under a known public parent hides the locked child's description.
+		dirsRes, rawDirs, isErr := callMCPJSON(t, sess, "list_dirs", map[string]any{"parent_id": pubP})
 		if isErr {
-			t.Fatalf("anon list_dirs failed: %s", rawDirs)
+			t.Fatalf("anon list_dirs(pubP) failed: %s", rawDirs)
 		}
 		if strings.Contains(rawDirs, "TOP SECRET DESC") {
 			t.Fatalf("locked child description leaked in list_dirs: %s", rawDirs)

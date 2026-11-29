@@ -376,7 +376,7 @@ aumbry delete MDUnpJpiAjMo --yes
 服务端内置基于官方 Streamable HTTP 协议的 **`/mcp`** 端点（支持 `POST`、`GET` SSE、`DELETE`），供支持 MCP 的 Agent 直接检索、阅读、校验并推送纯文本或公网外链插图 XML 文档：
 
 - **三类身份（仅认 Header，不接受浏览器 Cookie）**：
-  1. 无凭据（匿名）：仅可读公开目录及其已发布条目/公开修订。
+  1. 无凭据（匿名）：仅可读公开目录及其已发布条目/公开修订，且只能按已知 ID 访问（`list_dirs` 须给 `parent_id`，`list_items`、`search_items` 须给 `dir_id`）。
   2. `Authorization: Bearer ad_<...>`（目录只读 Token）：仅可读对应目录及未单独设密子目录内的已发布条目。
   3. `Authorization: Bearer <api_token>`（可附带 `X-Aumbry-Dir-Tokens: ad_...,ad_...`）：可读公开目录、已授权子树、以及自己创建（`created_by == digest`）的草稿/受保护条目与自建修订；**仅 API Token 有权调用 `push_item`**。
 - **7 个内置工具**：`server_info`、`list_dirs`、`list_items`、`search_items`、`get_item`、`validate_xml`、`push_item`。

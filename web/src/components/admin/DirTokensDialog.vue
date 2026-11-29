@@ -36,6 +36,9 @@ function copyText(key: string, text: string) {
 const encId = computed(() => encodeURIComponent(props.dirId))
 const publicRssUrl = computed(() => `${location.origin}/feeds/${encId.value}/rss.xml`)
 const publicPodcastUrl = computed(() => `${location.origin}/feeds/${encId.value}/podcast.xml`)
+const shareUrl = computed(() =>
+  revealedToken.value ? `${location.origin}/d/${encId.value}?token=${encodeURIComponent(revealedToken.value.token)}` : '',
+)
 const secretRssUrl = computed(() =>
   revealedToken.value ? `${location.origin}/feeds/${encId.value}/rss.xml?token=${encodeURIComponent(revealedToken.value.token)}` : '',
 )
@@ -85,7 +88,7 @@ function handleConfirm() {
 </script>
 
 <template>
-  <Modal :title="`订阅与只读 Token：${dirName}`" wide @close="emit('close')">
+  <Modal :title="`免密分享与订阅 Token：${dirName}`" wide @close="emit('close')">
     <div class="space-y-5">
       <div v-if="!isProtected" class="rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-sm text-blue-100">
         <p class="mb-2 flex items-center gap-1.5 font-medium"><Rss class="size-4 text-blue-300" />当前目录为公开目录，无需 Token 即可订阅：</p>
@@ -103,6 +106,7 @@ function handleConfirm() {
 
       <p v-else class="text-xs text-gray-400">
         受保护目录的 RSS / Podcast 订阅须携带绑定本目录的 <code class="text-gray-200">ad_...</code> 只读 Token；子目录若设了独立密码，需要为子目录单独签发 Token（改访客密码不会吊销 Token）。
+        同一个 Token 也可以生成免密码分享链接：打开者只能看到本目录及其未单独设密码的子目录，看不到上级和同级目录；吊销或轮换后链接立即失效。
       </p>
 
       <div v-if="revealedToken" class="space-y-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-sm">
@@ -111,6 +115,10 @@ function handleConfirm() {
         </p>
         <code class="block overflow-x-auto rounded bg-gray-900 px-2.5 py-1.5 font-mono text-xs text-emerald-300">{{ revealedToken.token }}</code>
         <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn !py-1 text-xs" @click="copyText('sec-share', shareUrl)">
+            <component :is="copiedKey === 'sec-share' ? Check : Copy" class="size-3.5" />
+            {{ copiedKey === 'sec-share' ? '已复制分享链接' : '复制分享链接（免密码）' }}
+          </button>
           <button type="button" class="btn !py-1 text-xs" @click="copyText('sec-tok', revealedToken.token)">
             <component :is="copiedKey === 'sec-tok' ? Check : Copy" class="size-3.5" />
             {{ copiedKey === 'sec-tok' ? '已复制 Token' : '复制 Token' }}

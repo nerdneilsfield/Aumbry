@@ -130,8 +130,8 @@ const doRemoveDir = () => dirToRemove.value && removeDir.mutate(dirToRemove.valu
               <p v-if="selectedDir.description" class="truncate text-sm text-gray-400">{{ selectedDir.description }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button class="btn" @click="copyShare(selectedDir.id)"><Link2 class="size-4" />{{ copied ? '已复制' : '复制分享链接' }}</button>
-              <button class="btn" @click="tokensDirId = selectedDir.id"><Rss class="size-4" />订阅 Token</button>
+              <button class="btn" @click="copyShare(selectedDir.id)"><Link2 class="size-4" />{{ copied ? '已复制' : '复制目录链接' }}</button>
+              <button class="btn" @click="tokensDirId = selectedDir.id"><Rss class="size-4" />免密分享 / 订阅</button>
               <button class="btn" @click="dialog = { mode: 'create', parentId: selectedDir.id }"><FolderPlus class="size-4" />子目录</button>
               <button class="btn" @click="dialog = { mode: 'edit', dirId: selectedDir.id }"><Pencil class="size-4" />编辑</button>
               <button class="btn" @click="dialog = { mode: 'password', dirId: selectedDir.id }"><KeyRound class="size-4" />密码</button>

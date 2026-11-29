@@ -74,7 +74,7 @@ func (s *Server) getAsset(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	v := s.viewerFor(r, t)
+	v := s.viewerFor(r, tx, t)
 	if !v.admin {
 		allowed, authErr := canViewAssetTx(ctx, tx, t, v, hash)
 		if authErr != nil {

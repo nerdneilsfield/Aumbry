@@ -772,17 +772,17 @@ func (s *Server) registerMCPTools(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_dirs",
-		Description: "List visible directories (with optional parent_id). Protected child directories omit descriptions until authorized.",
+		Description: "List visible directories (with optional parent_id; anonymous callers must pass parent_id). Protected child directories omit descriptions until authorized.",
 	}, s.mcpListDirs)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_items",
-		Description: "List accessible items with metadata only (respecting caller permissions and optional dir_id intersection).",
+		Description: "List accessible items with metadata only (respecting caller permissions and optional dir_id intersection; anonymous callers must pass dir_id).",
 	}, s.mcpListItems)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "search_items",
-		Description: "Full-text search accessible items with metadata and snippets (never returns full XML or plain text).",
+		Description: "Full-text search accessible items with metadata and snippets (never returns full XML or plain text; anonymous callers must pass dir_id).",
 	}, s.mcpSearchItems)
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -869,6 +869,12 @@ func (s *Server) mcpServerInfo(ctx context.Context, req *mcp.CallToolRequest, _ 
 	}, nil
 }
 
+// errAnonymousNeedsScope refuses unscoped anonymous listings, so public directories cannot be
+// enumerated: an anonymous caller must already know a directory id.
+func errAnonymousNeedsScope(param string) error {
+	return mcpToolError("forbidden", "anonymous callers must pass "+param+"; directories are not listed without credentials")
+}
+
 func (s *Server) mcpListDirs(ctx context.Context, req *mcp.CallToolRequest, in mcpListDirsInput) (*mcp.CallToolResult, mcpListDirsOutput, error) {
 	var zero mcpListDirsOutput
 	tx, err := s.db.BeginTxx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -908,6 +914,9 @@ func (s *Server) mcpListDirs(ctx context.Context, req *mcp.CallToolRequest, in m
 	}
 
 	parentID := strings.TrimSpace(in.ParentID)
+	if parentID == "" && principal.kind == mcpAuthAnon {
+		return nil, zero, errAnonymousNeedsScope("parent_id")
+	}
 	if parentID != "" {
 		d := t.dirs[parentID]
 		if d == nil {
@@ -981,6 +990,9 @@ func (s *Server) mcpListItems(ctx context.Context, req *mcp.CallToolRequest, in 
 	}
 
 	dirID := strings.TrimSpace(in.DirID)
+	if dirID == "" && principal.kind == mcpAuthAnon {
+		return nil, zero, errAnonymousNeedsScope("dir_id")
+	}
 	var subtreeIDs []string
 	if dirID != "" {
 		if t.dirs[dirID] == nil {
@@ -1104,6 +1116,9 @@ func (s *Server) mcpSearchItems(ctx context.Context, req *mcp.CallToolRequest, i
 	}
 
 	dirID := strings.TrimSpace(in.DirID)
+	if dirID == "" && principal.kind == mcpAuthAnon {
+		return nil, zero, errAnonymousNeedsScope("dir_id")
+	}
 	var subtreeIDs []string
 	if dirID != "" {
 		if t.dirs[dirID] == nil {

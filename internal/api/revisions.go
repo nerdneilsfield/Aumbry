@@ -349,7 +349,7 @@ func (s *Server) listItemRevisions(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	v := s.viewerFor(r, t)
+	v := s.viewerFor(r, tx, t)
 	ok, err := canViewItemFrom(ctx, tx, t, v, id)
 	if err != nil {
 		internalError(w, r, err)
@@ -452,7 +452,7 @@ func (s *Server) getItemRevisionContent(w http.ResponseWriter, r *http.Request) 
 		internalError(w, r, err)
 		return
 	}
-	v := s.viewerFor(r, t)
+	v := s.viewerFor(r, tx, t)
 	ok, err := canViewItemFrom(ctx, tx, t, v, id)
 	if err != nil {
 		internalError(w, r, err)

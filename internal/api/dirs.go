@@ -1,7 +1,10 @@
 package api
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -44,7 +47,7 @@ func (s *Server) requireDir(w http.ResponseWriter, r *http.Request) (*dirTree, v
 		writeError(w, http.StatusNotFound, "not_found", "directory not found")
 		return nil, viewer{}, nil, false
 	}
-	v := s.viewerFor(r, t)
+	v := s.viewerFor(r, s.db, t)
 	if !t.accessible(v, d.ID) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
 			"error": "locked", "message": "this directory is password protected",
@@ -99,8 +102,13 @@ func (s *Server) getDir(w http.ResponseWriter, r *http.Request) {
 func (s *Server) unlockDir(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Password string `json:"password"`
+		Token    string `json:"token"`
 	}
 	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if (body.Password == "") == (body.Token == "") {
+		writeError(w, http.StatusBadRequest, "invalid_request", "give exactly one of password or token")
 		return
 	}
 	t, err := s.loadTree(r.Context())
@@ -113,21 +121,48 @@ func (s *Server) unlockDir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "directory not found")
 		return
 	}
-	// The password that guards this directory belongs to its nearest protected ancestor (or itself).
-	guard := t.protectedAncestor(id)
-	if guard == nil {
-		writeError(w, http.StatusBadRequest, "no_password", "this directory is not password protected")
-		return
-	}
-	if bcrypt.CompareHashAndPassword([]byte(guard.PasswordHash), []byte(body.Password)) != nil {
-		writeError(w, http.StatusUnauthorized, "invalid_password", "incorrect password")
-		return
-	}
+	// Keep the visitor's still-valid password entries and all share entries (re-checked on each request).
 	unlocked := map[string]string{}
-	for dir := range s.viewerFor(r, t).unlocked {
+	for dir := range s.viewerFor(r, s.db, t).unlocked {
 		unlocked[dir] = auth.Fingerprint(t.dirs[dir].PasswordHash)
 	}
-	unlocked[guard.ID] = auth.Fingerprint(guard.PasswordHash)
+	for key, fp := range s.auth.Unlocked(r) {
+		if strings.HasPrefix(key, shareCookiePrefix) {
+			unlocked[key] = fp
+		}
+	}
+	if body.Token != "" {
+		var tok struct {
+			ID        string `db:"id"`
+			TokenHash string `db:"token_hash"`
+		}
+		err := sql.ErrNoRows
+		if strings.HasPrefix(strings.TrimSpace(body.Token), dirTokenPrefix) {
+			err = s.db.GetContext(r.Context(), &tok, `SELECT id, token_hash FROM directory_tokens
+				WHERE directory_id = ? AND token_hash = ?`, id, auth.TokenDigest(body.Token))
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusUnauthorized, "invalid_token", "this share link is invalid or has been revoked")
+			return
+		}
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		unlocked[shareCookiePrefix+tok.ID] = auth.Fingerprint(tok.TokenHash)
+	} else {
+		// The password that guards this directory belongs to its nearest protected ancestor (or itself).
+		guard := t.protectedAncestor(id)
+		if guard == nil {
+			writeError(w, http.StatusBadRequest, "no_password", "this directory is not password protected")
+			return
+		}
+		if bcrypt.CompareHashAndPassword([]byte(guard.PasswordHash), []byte(body.Password)) != nil {
+			writeError(w, http.StatusUnauthorized, "invalid_password", "incorrect password")
+			return
+		}
+		unlocked[guard.ID] = auth.Fingerprint(guard.PasswordHash)
+	}
 	if err := s.auth.SetUnlocked(w, r, unlocked); err != nil {
 		internalError(w, r, err)
 		return
